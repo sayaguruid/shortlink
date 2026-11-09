@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto PDF Kalender Kegiatan Musyawarah</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen p-4 sm:p-6">
+
+<div class="max-w-4xl mx-auto">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm rounded-2xl p-6 mb-6 border border-slate-100">
+        <h1 class="text-2xl font-bold text-slate-900 mb-2">Kalender Daerah</h1>
+        <p class="text-slate-600 text-sm">Hasil musda. Data tersimpan lokal (cepat) & di Google Sheets (untuk pengingat otomatis).</p>
+    </header>
+
+    <!-- Konfigurasi Google Sheets -->
+    <div class="bg-white shadow-sm rounded-2xl p-6 mb-6 border border-slate-100">
+        <h2 class="text-lg font-bold text-slate-900 mb-3">☁️ Sinkronisasi Google Sheets</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">URL Web App Google Sheets</label>
+                <input type="text" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec"
+                       class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Kunci Rahasia (Secret Key)</label>
+                <input type="password" id="sheetKey" placeholder="kunci rahasia dari Apps Script"
+                       class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="saveSheetConfig()" class="bg-teal-600 hover:bg-teal-700 text-white font-medium px-4 py-2 rounded-xl transition text-sm shadow-sm">
+                💾 Simpan Konfigurasi Sheets
+            </button>
+            <button onclick="retryPendingSync(true)" class="bg-slate-600 hover:bg-slate-700 text-white font-medium px-4 py-2 rounded-xl transition text-sm shadow-sm">
+                🔄 Sinkron Ulang Sekarang
+            </button>
+        </div>
+        <p id="sheetStatus" class="text-xs text-slate-500 mt-3">Belum dikonfigurasi. Data tetap tersimpan di localStorage meski Sheets gagal.</p>
+    </div>
+
+    <!-- Konfigurasi Telegram (Test Manual) -->
+    <div class="bg-white shadow-sm rounded-2xl p-6 mb-6 border border-slate-100">
+        <h2 class="text-lg font-bold text-slate-900 mb-3">📨 Test Telegram (Opsional)</h2>
+        <p class="text-xs text-slate-500 mb-3">
+            Pengingat malam utama dijalankan otomatis oleh Google Apps Script. Form ini hanya untuk uji coba manual dari browser.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Bot Token</label>
+                <input type="text" id="tgToken" placeholder="123456:ABC-DEF..."
+                       class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Chat ID</label>
+                <input type="text" id="tgChatId" placeholder="-1001234567890 atau 123456789"
+                       class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+            <button onclick="saveTelegramConfig()" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-xl transition text-sm shadow-sm">💾 Simpan</button>
+            <button onclick="sendTestTelegram()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-xl transition text-sm shadow-sm">🧪 Test Kirim</button>
+            <button onclick="sendTomorrowReminder()" class="bg-amber-600 hover:bg-amber-700 text-white font-medium px-4 py-2 rounded-xl transition text-sm shadow-sm">🌙 Kirim Pengingat Besok</button>
+        </div>
+        <p id="tgStatus" class="text-xs text-slate-500 mt-3">Belum dikonfigurasi (opsional).</p>
+    </div>
+
+    <!-- Upload Section -->
+    <div class="bg-white shadow-sm rounded-2xl p-6 mb-6 border border-slate-100">
+        <label class="block text-sm font-semibold text-slate-700 mb-2">1. Upload File PDF Hasil Musyawarah:</label>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-blue-500 transition cursor-pointer relative bg-slate-50">
+            <input type="file" id="pdfFile" accept=".pdf" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" onchange="handleFileUpload(event)">
+            <div class="space-y-2">
+                <div class="text-3xl">📄</div>
+                <div class="text-sm font-medium text-slate-700" id="fileLabel">Klik di sini atau seret file PDF ke sini</div>
+                <p class="text-xs text-slate-400">Format yang didukung: .pdf</p>
+            </div>
+        </div>
+        <textarea id="pdfInput" class="hidden"></textarea>
+        <div class="mt-4 flex gap-3">
+            <button onclick="parseText()" id="generateBtn" class="hidden bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2.5 rounded-xl transition text-sm shadow-sm">
+                ✨ Generate Kalender dari PDF
+            </button>
+            <button onclick="clearAll()" class="bg-red-50 hover:bg-red-100 text-red-600 font-medium px-4 py-2.5 rounded-xl transition text-sm ml-auto">
+                Reset Data
+            </button>
+        </div>
+    </div>
+
+    <!-- Output Section -->
+    <div class="bg-white shadow-sm rounded-2xl p-6 border border-slate-100">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-bold text-slate-900">🗓️ Hasil Musyawarah</h2>
+            <button id="copyAllBtn" onclick="copyAllSchedule()" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-xl transition text-sm shadow-sm items-center gap-1.5">
+                📋 Salin Semua Hasil
+            </button>
+        </div>
+        <div id="calendarOutput" class="space-y-4">
+            <p class="text-slate-400 text-sm italic text-center py-8">Belum ada file PDF yang diunggah.</p>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// ============================================================
+// KONSTANTA
+// ============================================================
+const TG_CONFIG_KEY = 'telegramConfig';
+const SHEET_CONFIG_KEY = 'sheetConfig';
+let reminderInterval = null;
+
+// ============================================================
+// INISIALISASI SAAT HALAMAN DIBUKA
+// ============================================================
+window.addEventListener('DOMContentLoaded', () => {
+    loadTelegramConfig();
+    loadSheetConfig();
+    scheduleReminderCheck();
+    retryPendingSync();
+
+    const savedText = localStorage.getItem('savedPdfData');
+    if (savedText) {
+        document.getElementById('pdfInput').value = savedText;
+        document.getElementById('fileLabel').innerText = "✅ Data tersimpan dari sesi sebelumnya";
+        document.getElementById('generateBtn').classList.remove('hidden');
+        parseText();
+    }
+});
+
+// ============================================================
+// KONFIG TELEGRAM (Untuk Test Manual Browser)
+// ============================================================
+function loadTelegramConfig() {
+    try {
+        const cfg = JSON.parse(localStorage.getItem(TG_CONFIG_KEY) || '{}');
+        if (cfg.token)   document.getElementById('tgToken').value = cfg.token;
+        if (cfg.chatId)  document.getElementById('tgChatId').value = cfg.chatId;
+        if (cfg.token && cfg.chatId) {
+            document.getElementById('tgStatus').innerText = `✅ Terkonfigurasi (test manual saja).`;
+        }
+    } catch {}
+}
+
+function saveTelegramConfig() {
+    const token = document.getElementById('tgToken').value.trim();
+    const chatId = document.getElementById('tgChatId').value.trim();
+    if (!token || !chatId) { alert('Bot Token dan Chat ID wajib diisi.'); return; }
+    localStorage.setItem(TG_CONFIG_KEY, JSON.stringify({ token, chatId }));
+    document.getElementById('tgStatus').innerText = '✅ Tersimpan (test manual saja).';
+}
+
+async function sendTelegramMessage(text) {
+    const cfg = JSON.parse(localStorage.getItem(TG_CONFIG_KEY) || '{}');
+    if (!cfg.token || !cfg.chatId) { alert('Konfigurasi Telegram belum disimpan.'); return false; }
+    try {
+        const res = await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: cfg.chatId, text, parse_mode: 'Markdown' })
+        });
+        const data = await res.json();
+        if (!data.ok) { alert('Gagal kirim Telegram: ' + (data.description || 'unknown')); return false; }
+        return true;
+    } catch (e) {
+        alert('Gagal koneksi ke Telegram: ' + e.message);
+        return false;
+    }
+}
+
+async function sendTestTelegram() {
+    const ok = await sendTelegramMessage('🧪 Test dari Kalender Musyawarah. Bot berfungsi!');
+    if (ok) alert('Test terkirim ✅');
+}
+
+// ============================================================
+// KONFIG GOOGLE SHEETS (Sinkronisasi Otomatis)
+// ============================================================
+function loadSheetConfig() {
+    try {
+        const cfg = JSON.parse(localStorage.getItem(SHEET_CONFIG_KEY) || '{}');
+        if (cfg.url) document.getElementById('sheetUrl').value = cfg.url;
+        if (cfg.key) document.getElementById('sheetKey').value = cfg.key;
+        if (cfg.url && cfg.key) {
+            document.getElementById('sheetStatus').innerText = '✅ Terkonfigurasi. Data akan disinkronkan otomatis.';
+        }
+    } catch {}
+}
+
+function saveSheetConfig() {
+    const url = document.getElementById('sheetUrl').value.trim();
+    const key = document.getElementById('sheetKey').value.trim();
+    if (!url || !key) { alert('URL dan kunci wajib diisi.'); return; }
+    localStorage.setItem(SHEET_CONFIG_KEY, JSON.stringify({ url, key }));
+    document.getElementById('sheetStatus').innerText = '✅ Konfigurasi Sheets tersimpan.';
+}
+
+async function syncToSheet(structuredDays) {
+    const cfg = JSON.parse(localStorage.getItem(SHEET_CONFIG_KEY) || '{}');
+    if (!cfg.url || !cfg.key) return; // Lewati jika belum diatur
+
+    try {
+        const res = await fetch(cfg.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // Hindari CORS preflight
+            body: JSON.stringify({ key: cfg.key, structuredDays: structuredDays, syncedAt: new Date().toISOString() })
+        });
+        const data = await res.json();
+        if (data.ok) {
+            document.getElementById('sheetStatus').innerText = `✅ Sinkron terakhir: ${new Date().toLocaleTimeString('id-ID')} (${data.written} baris)`;
+            localStorage.removeItem('pendingSheetSync');
+            localStorage.setItem('lastSheetSync', new Date().toISOString());
+        } else {
+            document.getElementById('sheetStatus').innerText = `⚠️ Gagal: ${data.error}`;
+            localStorage.setItem('pendingSheetSync', '1');
+        }
+    } catch (e) {
+        document.getElementById('sheetStatus').innerText = `⚠️ Offline / gagal sinkron: ${e.message}`;
+        localStorage.setItem('pendingSheetSync', '1');
+    }
+}
+
+async function retryPendingSync(manual = false) {
+    if (!manual && localStorage.getItem('pendingSheetSync') !== '1') return;
+    const cached = localStorage.getItem('structuredCalendar');
+    if (!cached) { if (manual) alert('Belum ada data kalender untuk disinkronkan.'); return; }
+    try {
+        const data = JSON.parse(cached);
+        await syncToSheet(data.structuredDays || []);
+        if (manual) document.getElementById('sheetStatus').innerText += ' (retry manual)';
+    } catch (e) {
+        if (manual) alert('Retry gagal: ' + e.message);
+    }
+}
+
+// ============================================================
+// PENYIMPANAN STRUKTUR KE LOCALSTORAGE
+// ============================================================
+function saveStructuredData(structuredDays, generalSections) {
+    localStorage.setItem('structuredCalendar', JSON.stringify({ structuredDays, generalSections }));
+}
+function loadStructuredData() {
+    try { return JSON.parse(localStorage.getItem('structuredCalendar') || '{}'); }
+    catch { return {}; }
+}
+
+// ============================================================
+// UTIL HARI & TANGGAL
+// ============================================================
+// Membaca format tanggal dari PDF (contoh: "Senin, 09/11/26" -> 2026-11-09)
+function extractDateInfo(titleStr) {
+    const match = titleStr.match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
+    if (!match) return null;
+    
+    let day = parseInt(match[1], 10);
+    let month = parseInt(match[2], 10) - 1; // Bulan dimulai dari 0 di JS
+    let year = match[3] ? parseInt(match[3], 10) : new Date().getFullYear();
+    
+    // Jika tahun hanya 2 digit (misal "26"), ubah jadi "2026"
+    if (year < 100) year += 2000;
+    
+    const dateObj = new Date(year, month, day);
+    dateObj.setHours(0,0,0,0); // Reset jam agar perbandingan akurat
+    
+    const yyyy = dateObj.getFullYear();
+    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const dd = String(dateObj.getDate()).padStart(2, '0');
+    
+    return {
+        dateObj: dateObj,
+        isoString: `${yyyy}-${mm}-${dd}`,
+        timestamp: dateObj.getTime()
+    };
+}
+
+function buildReminderText(dayObj, forTomorrow) {
+    const dayNameOnly = dayObj.title.split(',')[0].trim();
+    let text = forTomorrow ? '🌙 *Pengingat Malam*\nAssalamualaikum wr wb\nBesok hari *' + dayNameOnly + '*, berikut kegiatan amrin jami\':\n\n'
+                           : 'Assalamualaikum wr wb\nKegiatan amrin jami\' pada hari ' + dayNameOnly + ' :\n\n';
+    text += `*${dayObj.title}*\n`;
+    dayObj.events.forEach((ev, idx) => { text += `${idx + 1}. ${ev}\n`; });
+    text += '\nAlhamdulilahi jazakumullahu khoiro\nWassalamualaikum wr wb';
+    return text;
+}
+
+// Pengingat manual H-1
+async function sendTomorrowReminder() {
+    const { structuredDays } = loadStructuredData();
+    if (!structuredDays || structuredDays.length === 0) { alert('Belum ada data kalender.'); return; }
+    
+    const tomorrow = new Date(); 
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(0,0,0,0);
+    
+    const yyyy = tomorrow.getFullYear();
+    const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+    const dd = String(tomorrow.getDate()).padStart(2, '0');
+    const tomorrowIso = `${yyyy}-${mm}-${dd}`;
+
+    const dayObj = structuredDays.find(d => {
+        const info = extractDateInfo(d.title);
+        return info && info.isoString === tomorrowIso;
+    });
+
+    if (!dayObj) { alert(`Tidak ada kegiatan untuk tanggal ${tomorrow.getDate()}/${tomorrow.getMonth()+1} besok.`); return; }
+    
+    const text = buildReminderText(dayObj, true);
+    const ok = await sendTelegramMessage(text);
+    if (ok) alert('Pengingat besok terkirim ✅');
+}
+
+// Cek otomatis di background
+function scheduleReminderCheck() {
+    if (reminderInterval) clearInterval(reminderInterval);
+    reminderInterval = setInterval(async () => {
+        const cfg = JSON.parse(localStorage.getItem(TG_CONFIG_KEY) || '{}');
+        if (!cfg.token || !cfg.chatId) return;
+        const now = new Date();
+        if (now.getHours() !== 20 || now.getMinutes() !== 0) return;
+        if (localStorage.getItem('lastReminderSentDate') === now.toDateString()) return;
+        
+        const { structuredDays } = loadStructuredData();
+        if (!structuredDays || structuredDays.length === 0) return;
+        
+        const tomorrow = new Date(); 
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        tomorrow.setHours(0,0,0,0);
+        
+        const yyyy = tomorrow.getFullYear();
+        const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+        const dd = String(tomorrow.getDate()).padStart(2, '0');
+        const tomorrowIso = `${yyyy}-${mm}-${dd}`;
+        
+        const dayObj = structuredDays.find(d => {
+            const info = extractDateInfo(d.title);
+            return info && info.isoString === tomorrowIso;
+        });
+        
+        if (!dayObj) return;
+        
+        const ok = await sendTelegramMessage(buildReminderText(dayObj, true));
+        if (ok) localStorage.setItem('lastReminderSentDate', now.toDateString());
+    }, 60 * 1000);
+}
+
+// ============================================================
+// UPLOAD & BACA FILE PDF
+// ============================================================
+async function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    document.getElementById('fileLabel').innerText = `File memproses: ${file.name}...`;
+
+    const reader = new FileReader();
+    reader.onload = async function() {
+        const typedarray = new Uint8Array(this.result);
+        try {
+            const pdf = await pdfjsLib.getDocument(typedarray).promise;
+            let fullText = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                let lastY = -1, lastX = -1, textLine = '';
+                textContent.items.forEach(item => {
+                    let currentY = item.transform[5];
+                    let currentX = item.transform[4];
+                    let fontSize = Math.abs(item.transform[0]) || 12;
+                    if (lastY !== -1 && Math.abs(currentY - lastY) > (fontSize * 0.4)) {
+                        fullText += textLine.trim() + '\n';
+                        textLine = '';
+                        lastX = -1;
+                    }
+                    if (lastX !== -1 && (currentX - lastX) > (fontSize * 0.2)) {
+                        if (!textLine.endsWith(' ') && !item.str.startsWith(' ')) textLine += ' ';
+                    }
+                    textLine += item.str;
+                    lastX = currentX + item.width;
+                    lastY = currentY;
+                });
+                fullText += textLine.trim() + '\n';
+            }
+            fullText = fullText.replace(/ {2,}/g, ' ');
+            localStorage.setItem('savedPdfData', fullText);
+            document.getElementById('pdfInput').value = fullText;
+            document.getElementById('fileLabel').innerText = `✅ Selesai: ${file.name}`;
+            document.getElementById('generateBtn').classList.remove('hidden');
+            parseText();
+        } catch (error) {
+            alert('Gagal membaca file PDF. Pastikan file valid.');
+            console.error(error);
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function clearAll() {
+    localStorage.removeItem('savedPdfData');
+    localStorage.removeItem('structuredCalendar');
+    localStorage.removeItem('lastReminderSentDate');
+    localStorage.removeItem('pendingSheetSync');
+    localStorage.removeItem('lastSheetSync');
+    document.getElementById('pdfFile').value = '';
+    document.getElementById('fileLabel').innerText = 'Klik di sini atau seret file PDF ke sini';
+    document.getElementById('pdfInput').value = '';
+    document.getElementById('calendarOutput').innerHTML = '<p class="text-slate-400 text-sm italic text-center py-8">Belum ada file PDF yang diunggah.</p>';
+    document.getElementById('copyAllBtn').classList.add('hidden');
+    document.getElementById('generateBtn').classList.add('hidden');
+}
+
+// ============================================================
+// PARSING TEKS PDF KE STRUKTUR DATA
+// ============================================================
+function parseText() {
+    const rawText = document.getElementById('pdfInput').value;
+    const outputDiv = document.getElementById('calendarOutput');
+    const copyAllBtn = document.getElementById('copyAllBtn');
+    if (!rawText.trim()) return;
+
+    const rawLines = rawText.split('\n');
+    let cleanedLines = [];
+    rawLines.forEach(line => {
+        let trimmed = line.trim().replace(/ {2,}/g, ' ');
+        if (!trimmed) return;
+        const isNewItem = /^(?:\d+\.|\b[a-z]\.)\s+/i.test(trimmed) ||
+                          /^(Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Ahad|Minggu)/i.test(trimmed) ||
+                          /^(4s|L|S|P|PPG|FKKI|FORSGI)\s*[:\.]/i.test(trimmed) ||
+                          /^Page\s+\d+/i.test(trimmed);
+        if (isNewItem || cleanedLines.length === 0) cleanedLines.push(trimmed);
+        else cleanedLines[cleanedLines.length - 1] += ' ' + trimmed;
+    });
+
+    let structuredDays = [], generalSections = [];
+    let currentDayObj = null, currentSectionObj = null;
+
+    cleanedLines.forEach(line => {
+        if (/^Page\s+\d+/i.test(line)) return;
+        const dayMatch = /^(?:\d+\.\s*)?(Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Ahad|Minggu)/i.test(line);
+        const sectionMatch = line.match(/^(4s|L|S|P|PPG|FKKI|FORSGI)\s*[:\.]/i);
+
+        if (sectionMatch) {
+            if (currentDayObj) { structuredDays.push(currentDayObj); currentDayObj = null; }
+            let titleText = sectionMatch[1].toUpperCase().replace('.', ':');
+            if (!titleText.endsWith(':')) titleText += ':';
+            currentSectionObj = { title: titleText, items: [] };
+            generalSections.push(currentSectionObj);
+            let remainder = line.substring(sectionMatch[0].length).trim();
+            if (remainder) currentSectionObj.items.push(remainder.replace(/^\d+\.\s*/, ''));
+        } else if (dayMatch && (line.includes('/') || line.includes(','))) {
+            if (currentDayObj) structuredDays.push(currentDayObj);
+            currentDayObj = { title: line.replace(/^[0-9]+\.\s*/, ''), events: [] };
+            currentSectionObj = null;
+        } else if (currentSectionObj) {
+            let cleanItem = line.replace(/^\d+\.\s*/, '').replace(/^[a-z]\.\s*/i, '');
+            if (/^\d+\./.test(line) || /^[a-z]\./i.test(line) || currentSectionObj.items.length === 0)
+                currentSectionObj.items.push(cleanItem);
+            else
+                currentSectionObj.items[currentSectionObj.items.length - 1] += ' ' + cleanItem;
+        } else if (currentDayObj) {
+            let formattedEvent = line.replace(/^[a-z]\.\s*/i, '').replace(/^\d+\.\s*/, '');
+            currentDayObj.events.push(formattedEvent);
+        }
+    });
+    if (currentDayObj) structuredDays.push(currentDayObj);
+
+    saveStructuredData(structuredDays, generalSections);
+    syncToSheet(structuredDays);
+
+    if (structuredDays.length === 0 && generalSections.length === 0) {
+        outputDiv.innerHTML = '<p class="text-red-500 text-sm text-center py-4">Format dokumen PDF tidak dikenali secara otomatis.</p>';
+        copyAllBtn.classList.add('hidden');
+        return;
+    }
+    renderCalendar(structuredDays, generalSections);
+    copyAllBtn.classList.remove('hidden');
+}
+
+// ============================================================
+// SORTIR & RENDER (MEMASTIKAN TANGGAL HARI INI SELALU DI PALING ATAS)
+// ============================================================
+function sortDaysWithTodayFirst(structuredDays) {
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    const todayTime = today.getTime();
+
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const todayIso = `${yyyy}-${mm}-${dd}`;
+
+    const withMeta = structuredDays.map((d, i) => {
+        const dateInfo = extractDateInfo(d.title);
+        
+        // Jika judul tidak ada tanggalnya, taruh di paling bawah
+        if (!dateInfo) {
+            return { day: d, distance: 999999999, isToday: false, originalIndex: i };
+        }
+
+        const diffDays = Math.round((dateInfo.timestamp - todayTime) / (1000 * 60 * 60 * 24));
+        
+        return { 
+            day: d, 
+            distance: diffDays, 
+            isToday: (dateInfo.isoString === todayIso), 
+            originalIndex: i 
+        };
+    });
+
+    // Logika pengurutan baru:
+    // 1. Kegiatan hari ini (distance = 0) didahulukan.
+    // 2. Kegiatan mendatang (distance > 0) ditaruh setelah hari ini.
+    // 3. Kegiatan yang sudah lewat (distance < 0) dilempar ke urutan paling bawah.
+    withMeta.sort((a, b) => {
+        const rankA = a.distance === 0 ? 0 : (a.distance > 0 ? 1 : 2);
+        const rankB = b.distance === 0 ? 0 : (b.distance > 0 ? 1 : 2);
+
+        if (rankA !== rankB) {
+            return rankA - rankB;
+        }
+
+        if (a.distance !== b.distance) {
+            return a.distance - b.distance; 
+        }
+        
+        return a.originalIndex - b.originalIndex;
+    });
+
+    return withMeta;
+}
+
+function renderCalendar(structuredDays, generalSections) {
+    const outputDiv = document.getElementById('calendarOutput');
+    const sortedMeta = sortDaysWithTodayFirst(structuredDays);
+
+    let html = '';
+    const hasToday = sortedMeta.some(x => x.isToday);
+
+    if (hasToday) {
+        html += `<div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 mb-2 text-sm text-emerald-800">
+                    🔔 Kegiatan untuk <b>Hari Ini</b> ditampilkan paling atas.
+                 </div>`;
+    } else {
+        html += `<div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-2 text-sm text-slate-600">
+                    ℹ️ Tidak ada kegiatan untuk hari ini. Kegiatan terdekat ditampilkan paling atas.
+                 </div>`;
+    }
+
+    sortedMeta.forEach(meta => {
+        const day = meta.day;
+        const copyText = buildReminderText(day, false);
+        
+        // Border dan label HARI INI
+        const borderClass = meta.isToday ? 'border-emerald-400 ring-2 ring-emerald-200' : 'border-slate-200';
+        const titleClass = meta.isToday ? 'text-emerald-700' : 'text-blue-700';
+        
+        html += `
+            <div class="bg-slate-50 border ${borderClass} rounded-xl p-4 relative mb-4">
+                <div class="flex justify-between items-start mb-3 gap-2">
+                    <h3 class="font-bold ${titleClass} text-base">
+                        📌 ${day.title} ${meta.isToday ? '<span class="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded-full ml-1">HARI INI</span>' : ''}
+                    </h3>
+                    <button onclick="copyTextBtn(this)" data-content="${encodeURIComponent(copyText.trim())}" class="bg-white hover:bg-blue-50 text-blue-600 border border-blue-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-sm shrink-0">
+                        📋 Salin Hari Ini
+                    </button>
+                </div>
+                <ol class="space-y-2 text-sm text-slate-700 pl-4 list-decimal">
+                    ${day.events.map(ev => `<li class="pl-1 leading-relaxed">${ev}</li>`).join('')}
+                </ol>
+            </div>`;
+    });
+
+    // Render kategori khusus (PPG, FKKI, dll)
+    generalSections.forEach(sec => {
+        let secText = `Assalamualaikum wr wb\nKegiatan amrin jami' bagian *${sec.title.replace(':','')}* :\n\n*${sec.title}*\n`;
+        sec.items.forEach((item, idx) => { secText += `${idx + 1}. ${item}\n`; });
+        secText += '\nAlhamdulilahi jazakumullahu khoiro\nWassalamualaikum wr wb';
+        html += `
+            <div class="bg-amber-50/60 border border-amber-200 rounded-xl p-4 relative mb-4">
+                <div class="flex justify-between items-start mb-3">
+                    <h3 class="font-bold text-amber-800 text-base">📌 Catatan Khusus: ${sec.title}</h3>
+                    <button onclick="copyTextBtn(this)" data-content="${encodeURIComponent(secText.trim())}" class="bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-sm">
+                        📋 Salin Bagian Ini
+                    </button>
+                </div>
+                <ol class="space-y-2 text-sm text-slate-700 pl-4 list-decimal">
+                    ${sec.items.map(item => `<li class="pl-1 leading-relaxed">${item}</li>`).join('')}
+                </ol>
+            </div>`;
+    });
+
+    outputDiv.innerHTML = html;
+}
+
+// ============================================================
+// FITUR COPY KE CLIPBOARD
+// ============================================================
+function copyTextBtn(button) {
+    const text = decodeURIComponent(button.getAttribute('data-content'));
+    navigator.clipboard.writeText(text).then(() => {
+        const orig = button.innerHTML;
+        button.innerHTML = '✅ Berhasil Disalin!';
+        setTimeout(() => button.innerHTML = orig, 2000);
+    });
+}
+
+function copyAllSchedule() {
+    let all = `Assalamualaikum wr wb\nKegiatan amrin jami' :\n\n`;
+    document.querySelectorAll('#calendarOutput > div').forEach(div => {
+        const h3 = div.querySelector('h3');
+        if (!h3) return;
+        const title = h3.innerText.replace('📌 ', '').replace('Catatan Khusus: ', '').replace(/\s*HARI INI\s*/g, '').trim();
+        all += `*${title}*\n`;
+        div.querySelectorAll('ol > li').forEach((li, i) => { all += `${i + 1}. ${li.innerText}\n`; });
+        all += '\n';
+    });
+    all += 'Alhamdulilahi jazakumullahu khoiro\nWassalamualaikum wr wb';
+    navigator.clipboard.writeText(all.trim()).then(() => {
+        const btn = document.getElementById('copyAllBtn');
+        const orig = btn.innerHTML;
+        btn.innerHTML = '✅ Semua Disalin!';
+        setTimeout(() => btn.innerHTML = orig, 2000);
+    });
+}
+</script>
+</body>
+</html>
