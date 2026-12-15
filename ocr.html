@@ -40,6 +40,9 @@ button:disabled{opacity:.5;cursor:wait}
 #fkt-result section+section{border-top:1px dashed var(--line);margin-top:20px;padding-top:12px}
 table{border-collapse:collapse}
 td,th{border:1px solid #777;padding:4px 8px}
+#fkt-result{font:12pt/1.5 Arial,sans-serif}
+#fkt-result :is(p,h1,h2,h3,ul,ol){margin-top:0;margin-bottom:0}
+#fkt-result :is(h1,h2,h3){font-size:12pt}
 </style>
 </head>
 <body>
@@ -215,10 +218,13 @@ td,th{border:1px solid #777;padding:4px 8px}
     if (!$('result').textContent.trim()) return status('Belum ada hasil untuk diunduh.');
     const box = document.createElement('div');
     box.append(clean($('result')));
-    const doc = '<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>' +
-      '@page{size:A4;margin:2.5cm}body{font-family:Calibri,sans-serif;font-size:11pt}' +
-      'table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt}' +
-      '</style></head><body>' + box.innerHTML + '</body></html>';
+    const doc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>' +
+      '@page WordSection1{size:595.3pt 841.9pt;margin:72pt}div.WordSection1{page:WordSection1}' +
+      'body,div,p,h1,h2,h3,ul,ol,li,table,td,th,strong,b,em,i,u{font-family:Arial,sans-serif;font-size:12pt;mso-bidi-font-size:12pt}' +
+      'p,h1,h2,h3,li,td,th{margin-top:0;margin-bottom:0;mso-margin-top-alt:0;mso-margin-bottom-alt:0;line-height:150%}' +
+      'ul,ol{margin-top:0;margin-bottom:0}h1,h2,h3,th{font-weight:bold}' +
+      'table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:0 4pt;text-align:left;vertical-align:top}' +
+      '</style></head><body><div class="WordSection1">' + box.innerHTML + '</div></body></html>';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff', doc], { type: 'application/msword' }));
     a.download = 'hasil-foto-ke-teks.doc';
